@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""Draw the shopfront of MOTH & MOONLIGHT, No. 23 -- lamps for night owls.
+"""Moth & Moonlight - a lantern-shaped lamp shop, drawn with Pillow.
 
-The shop is a giant glowing paper lantern standing on a pavement: ribbed
-amber walls, a cream sign band, two round windows with lamps for sale
-inside, an arched door with its number, and moths circling the light.
-Writes a 600x800 portrait PNG to /output/entry.png. If Pillow is not
-available in the sandbox, the bundled shopfront.png (drawn by this same
-program) is copied out instead.
+The shopfront is a flat poster illustration: the building itself is a
+giant glowing paper lantern standing on a pavement under a night sky.
+Rendered at 3x and downscaled with LANCZOS for clean edges.
+Output: /output/entry.png (600x800).
 """
-
 import math
 import os
 import random
@@ -16,315 +13,389 @@ import shutil
 import sys
 
 W, H = 600, 800
-S = 3  # supersampling factor, downscaled at the end for smooth edges
+S = 3  # supersampling factor
 
 INK = (43, 30, 58)
 CREAM = (255, 243, 214)
-AMBER = (255, 176, 84)
-CORAL = (240, 102, 84)
-TEAL = (23, 92, 99)
-PLUM = (74, 42, 84)
+CORAL = (238, 96, 84)
+TEAL = (23, 112, 116)
+TEAL_DARK = (16, 82, 92)
+PLUM = (112, 52, 110)
+PURPLE = (94, 58, 140)
+GOLD = (244, 183, 64)
 
-
-def sc(v):
-    return int(round(v * S))
-
-
-def box(x0, y0, x1, y1):
-    return [sc(x0), sc(y0), sc(x1), sc(y1)]
-
-
-def lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
-
-
-def font(size, serif=True):
-    from PIL import ImageFont
-
-    names = (
-        ["/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-         "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"]
-        if serif else
-        ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
-    )
-    for path in names:
-        if os.path.exists(path):
-            return ImageFont.truetype(path, sc(size))
-    return ImageFont.load_default()
-
-
-def centred_text(d, cx, y, text, fnt, fill, tracking=0):
-    if tracking:
-        widths = [d.textlength(ch, font=fnt) for ch in text]
-        total = sum(widths) + sc(tracking) * (len(text) - 1)
-        x = sc(cx) - total / 2
-        for ch, w in zip(text, widths):
-            d.text((x, sc(y)), ch, font=fnt, fill=fill)
-            x += w + sc(tracking)
-    else:
-        d.text((sc(cx), sc(y)), text, font=fnt, fill=fill, anchor="ma")
-
-
-def lantern_outline(cx, cy, rx, ry, bulge=0.82):
-    """Points of a plump lantern silhouette (superellipse-ish)."""
-    pts = []
-    for i in range(181):
-        t = 2 * math.pi * i / 180
-        c, s = math.cos(t), math.sin(t)
-        x = cx + rx * math.copysign(abs(c) ** bulge, c)
-        y = cy + ry * math.copysign(abs(s) ** 0.92, s)
-        pts.append((sc(x), sc(y)))
-    return pts
-
-
-def draw_moth(base, cx, cy, size, angle, wing, spot):
-    from PIL import Image, ImageDraw
-
-    layer = Image.new("RGBA", (sc(size * 3), sc(size * 3)), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    c = size * 1.5
-    for side in (-1, 1):
-        # upper wing and lower wing: wide, flat, sweeping out from the body
-        x_in = c + side * size * 0.08
-        x_out = c + side * size * 1.28
-        d.ellipse(box(min(x_in, x_out), c - size * 0.72, max(x_in, x_out), c + size * 0.04),
-                  fill=wing + (255,), outline=INK + (255,), width=sc(2.5))
-        x_out2 = c + side * size * 0.98
-        d.ellipse(box(min(x_in, x_out2), c - size * 0.02, max(x_in, x_out2), c + size * 0.60),
-                  fill=wing + (235,), outline=INK + (255,), width=sc(2.5))
-        # eyespot on each upper wing
-        ex = c + side * size * 0.82
-        d.ellipse(box(ex - size * 0.16, c - size * 0.52, ex + size * 0.16, c - size * 0.20),
-                  fill=spot + (255,))
-        d.ellipse(box(ex - size * 0.06, c - size * 0.42, ex + size * 0.06, c - size * 0.30),
-                  fill=INK + (255,))
-    # fuzzy body, head, antennae
-    d.ellipse(box(c - size * 0.16, c - size * 0.62, c + size * 0.16, c + size * 0.66),
-              fill=PLUM + (255,), outline=INK + (255,), width=sc(2.5))
-    d.ellipse(box(c - size * 0.20, c - size * 0.92, c + size * 0.20, c - size * 0.52),
-              fill=PLUM + (255,), outline=INK + (255,), width=sc(2.5))
-    for side in (-1, 1):
-        d.line([sc(c + side * size * 0.08), sc(c - size * 0.88),
-                sc(c + side * size * 0.40), sc(c - size * 1.14)],
-               fill=CREAM + (255,), width=sc(3))
-        d.ellipse(box(c + side * size * 0.40 - 3.5, c - size * 1.14 - 3.5,
-                      c + side * size * 0.40 + 3.5, c - size * 1.14 + 3.5), fill=CREAM + (255,))
-    layer = layer.rotate(angle, resample=Image.BICUBIC, center=(sc(c), sc(c)))
-    base.alpha_composite(layer, (sc(cx - c), sc(cy - c)))
-
-
-def draw_lamp_in_window(d, cx, cy, kind):
-    """A little lamp for sale, silhouetted against window glow."""
-    if kind == 0:  # table lamp with a trapezoid shade
-        d.polygon([(sc(cx - 26), sc(cy + 6)), (sc(cx - 15), sc(cy - 30)),
-                   (sc(cx + 15), sc(cy - 30)), (sc(cx + 26), sc(cy + 6))],
-                  fill=CORAL, outline=INK, width=sc(3))
-        d.line([sc(cx), sc(cy + 6), sc(cx), sc(cy + 34)], fill=INK, width=sc(5))
-        d.line([sc(cx - 18), sc(cy + 36), sc(cx + 18), sc(cy + 36)], fill=INK, width=sc(6))
-    else:  # hanging pendant lamp: cord, cone shade, glowing bulb
-        d.line([sc(cx), sc(cy - 50), sc(cx), sc(cy - 26)], fill=INK, width=sc(4))
-        d.polygon([(sc(cx - 30), sc(cy + 8)), (sc(cx - 10), sc(cy - 28)),
-                   (sc(cx + 10), sc(cy - 28)), (sc(cx + 30), sc(cy + 8))],
-                  fill=TEAL, outline=INK, width=sc(3))
-        d.ellipse(box(cx - 13, cy + 6, cx + 13, cy + 32), fill=(255, 196, 86),
-                  outline=INK, width=sc(3))
-        for dx in (-24, 0, 24):
-            d.line([sc(cx + dx), sc(cy + 22), sc(cx + dx * 1.25), sc(cy + 36)],
-                   fill=CORAL, width=sc(3))
-
-
-def render():
-    from PIL import Image, ImageDraw, ImageFilter
-
-    rng = random.Random(23)
-    img = Image.new("RGB", (sc(W), sc(H)), (20, 34, 66))
-    d = ImageDraw.Draw(img, "RGBA")
-
-    # ---- night sky gradient, stars, moon ----
-    top, bottom = (18, 30, 68), (31, 96, 104)
-    for y in range(H):
-        d.line([0, sc(y), sc(W), sc(y + 1)], fill=lerp(top, bottom, y / H))
-    for _ in range(110):
-        x, y = rng.uniform(6, W - 6), rng.uniform(6, 430)
-        r = rng.choice([1.2, 1.6, 2.2])
-        d.ellipse(box(x - r, y - r, x + r, y + r), fill=(255, 246, 205, rng.randint(90, 220)))
-    # crescent moon, top right
-    d.ellipse(box(492, 34, 566, 108), fill=(255, 238, 178))
-    d.ellipse(box(516, 22, 584, 96), fill=lerp(top, bottom, 0.08))
-
-    # ---- warm glow behind the lantern ----
-    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse(box(40, 90, 560, 700), fill=(255, 166, 66, 120))
-    img.paste(Image.alpha_composite(img.convert("RGBA"),
-                                    glow.filter(ImageFilter.GaussianBlur(sc(38)))).convert("RGB"),
-              (0, 0))
-    d = ImageDraw.Draw(img, "RGBA")
-
-    # ---- strings of little lanterns from the top corners ----
-    for sx, ex, sag in ((0, 210, 66), (600, 392, 66)):
-        pts = []
-        for i in range(41):
-            t = i / 40
-            x = sx + (ex - sx) * t
-            y = 6 + sag * math.sin(math.pi * t) + 26 * t
-            pts.append((sc(x), sc(y)))
-        d.line(pts, fill=(255, 226, 170, 200), width=sc(2))
-        for t in (0.18, 0.42, 0.66, 0.88):
-            x = sx + (ex - sx) * t
-            y = 6 + sag * math.sin(math.pi * t) + 26 * t
-            col = [CORAL, (255, 196, 86), (94, 196, 182), (244, 143, 177)][int(t * 10) % 4]
-            d.ellipse(box(x - 13, y + 4, x + 13, y + 36), fill=col, outline=INK, width=sc(2.5))
-            d.line([sc(x), sc(y + 36), sc(x), sc(y + 46)], fill=CREAM, width=sc(3))
-
-    # ---- the lantern building ----
-    cx, cy, rx, ry = 300, 408, 212, 262
-    outline = lantern_outline(cx, cy, rx, ry)
-    # body with a vertical amber gradient, clipped to the silhouette
-    body = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    bd = ImageDraw.Draw(body)
-    for y in range(int(cy - ry), int(cy + ry)):
-        t = (y - (cy - ry)) / (2 * ry)
-        col = lerp((255, 214, 118), (246, 132, 74), t)
-        bd.rectangle(box(cx - rx, y, cx + rx, y + 1.2), fill=col + (255,))
-    mask = Image.new("L", img.size, 0)
-    ImageDraw.Draw(mask).polygon(outline, fill=255)
-    img.paste(body, (0, 0), mask)
-    d = ImageDraw.Draw(img, "RGBA")
-
-    # ribs: vertical curves following the lantern's plumpness
-    for k in range(-5, 6):
-        if k == 0:
-            continue
-        pts = []
-        for i in range(61):
-            t = -1 + 2 * i / 60
-            y = cy + ry * math.copysign(abs(t) ** 0.92, t)
-            half = rx * (max(0.0, 1 - abs(t) ** 2.4)) ** 0.42
-            x = cx + (k / 5.6) * half
-            pts.append((sc(x), sc(y)))
-        d.line(pts, fill=(190, 84, 52, 150), width=sc(3))
-    d.line(outline + [outline[0]], fill=INK, width=sc(5))
-
-    # top cap, finial ring, bottom cap
-    d.rounded_rectangle(box(232, 128, 368, 168), radius=sc(14), fill=TEAL, outline=INK, width=sc(4))
-    for x in range(248, 360, 16):
-        d.line([sc(x), sc(134), sc(x), sc(162)], fill=(255, 214, 110), width=sc(4))
-    d.ellipse(box(284, 96, 316, 128), outline=CREAM, width=sc(6))
-    d.line([sc(300), sc(84), sc(300), sc(98)], fill=CREAM, width=sc(5))
-    d.rounded_rectangle(box(240, 648, 360, 682), radius=sc(12), fill=TEAL, outline=INK, width=sc(4))
-
-    # ---- sign band with the shop's name ----
-    d.rounded_rectangle(box(104, 196, 496, 318), radius=sc(26), fill=CREAM, outline=INK, width=sc(5))
-    d.rounded_rectangle(box(116, 208, 484, 306), radius=sc(20), outline=CORAL, width=sc(3))
-    centred_text(d, 300, 212, "MOTH &", font(32), PLUM, tracking=6)
-    centred_text(d, 300, 248, "MOONLIGHT", font(42), INK, tracking=1)
-    # subtitle ribbon under the sign
-    d.polygon([(sc(150), sc(322)), (sc(450), sc(322)), (sc(468), sc(342)),
-               (sc(450), sc(362)), (sc(150), sc(362)), (sc(132), sc(342))],
-              fill=PLUM, outline=INK, width=sc(3))
-    centred_text(d, 300, 331, "LAMPS FOR NIGHT OWLS", font(17, serif=False), CREAM, tracking=1)
-
-    # a small owl perched on the sign, awake for the night shoppers
-    ox, oy = 152, 168
-    d.ellipse(box(ox - 24, oy - 30, ox + 24, oy + 30), fill=(122, 84, 140), outline=INK, width=sc(4))
-    d.ellipse(box(ox - 15, oy - 2, ox + 15, oy + 26), fill=CREAM)
-    for side in (-1, 1):
-        d.polygon([(sc(ox + side * 10), sc(oy - 28)), (sc(ox + side * 24), sc(oy - 42)),
-                   (sc(ox + side * 26), sc(oy - 20))], fill=(122, 84, 140), outline=INK, width=sc(3))
-        d.ellipse(box(ox + side * 11 - 10, oy - 24, ox + side * 11 + 10, oy - 4), fill=(255, 255, 255))
-        d.ellipse(box(ox + side * 11 - 4.5, oy - 19, ox + side * 11 + 4.5, oy - 10), fill=INK)
-        d.line([sc(ox + side * 8), sc(oy + 30), sc(ox + side * 8), sc(oy + 37)], fill=(255, 196, 86), width=sc(4))
-    d.polygon([(sc(ox - 5), sc(oy - 6)), (sc(ox + 5), sc(oy - 6)), (sc(ox), sc(oy + 2))],
-              fill=(255, 160, 60), outline=INK, width=sc(2))
-
-    # ---- round windows with lamps inside ----
-    for wx, kind in ((176, 0), (424, 1)):
-        d.ellipse(box(wx - 62, 404, wx + 62, 528), fill=TEAL, outline=INK, width=sc(5))
-        d.ellipse(box(wx - 50, 416, wx + 50, 516), fill=(255, 226, 150), outline=INK, width=sc(3))
-        draw_lamp_in_window(d, wx, 472, kind)
-        d.arc(box(wx - 50, 416, wx + 50, 516), start=200, end=320, fill=(255, 255, 255, 160), width=sc(6))
-
-    # ---- arched door with its number ----
-    d.pieslice(box(238, 452, 362, 576), start=180, end=360, fill=TEAL, outline=INK, width=sc(5))
-    d.rectangle(box(238, 514, 362, 676), fill=TEAL)
-    d.line([sc(238), sc(514), sc(238), sc(676)], fill=INK, width=sc(5))
-    d.line([sc(362), sc(514), sc(362), sc(676)], fill=INK, width=sc(5))
-    d.line([sc(238), sc(676), sc(362), sc(676)], fill=INK, width=sc(5))
-    for x in (262, 286, 314, 338):
-        d.line([sc(x), sc(500), sc(x), sc(668)], fill=(16, 66, 72), width=sc(3))
-    # round window in the door, glowing
-    d.ellipse(box(272, 478, 328, 534), fill=(255, 226, 150), outline=INK, width=sc(4))
-    d.line([sc(300), sc(478), sc(300), sc(534)], fill=INK, width=sc(3))
-    d.line([sc(272), sc(506), sc(328), sc(506)], fill=INK, width=sc(3))
-    # number plaque on the door
-    d.rounded_rectangle(box(248, 552, 352, 612), radius=sc(12), fill=CREAM, outline=INK, width=sc(4))
-    centred_text(d, 300, 564, "No. 23", font(27), INK)
-    d.ellipse(box(338, 622, 352, 636), fill=(255, 214, 110), outline=INK, width=sc(3))
-
-    # scalloped canopy over the door
-    for i in range(6):
-        x0 = 222 + i * 26
-        col = CORAL if i % 2 == 0 else CREAM
-        d.pieslice(box(x0, 424, x0 + 26, 462), start=0, end=180, fill=col, outline=INK, width=sc(3))
-
-    # ---- pavement, cobbles, warm pool of light ----
-    d.rectangle(box(0, 682, 600, 800), fill=(52, 48, 84))
-    d.rectangle(box(0, 682, 600, 694), fill=(84, 78, 120))
-    pool = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(pool).ellipse(box(110, 676, 490, 782), fill=(255, 170, 80, 110))
-    img.paste(Image.alpha_composite(img.convert("RGBA"),
-                                    pool.filter(ImageFilter.GaussianBlur(sc(16)))).convert("RGB"),
-              (0, 0))
-    d = ImageDraw.Draw(img, "RGBA")
-    for row, y in enumerate((706, 734, 764)):
-        offset = 26 if row % 2 else 0
-        for x in range(-20 + offset, 620, 52):
-            d.arc(box(x, y, x + 46, y + 22), start=0, end=180, fill=(120, 112, 160, 170), width=sc(3))
-    # doorstep
-    d.rounded_rectangle(box(232, 676, 368, 694), radius=sc(6), fill=(96, 88, 132), outline=INK, width=sc(3))
-
-    # potted plants flanking the door
-    for px in (128, 472):
-        d.polygon([(sc(px - 26), sc(646)), (sc(px + 26), sc(646)),
-                   (sc(px + 19), sc(690)), (sc(px - 19), sc(690))],
-                  fill=CORAL, outline=INK, width=sc(4))
-        for dx, dy, r in ((-20, -26, 17), (0, -40, 20), (20, -26, 17), (-8, -14, 15), (10, -14, 15)):
-            d.ellipse(box(px + dx - r, 646 + dy - r, px + dx + r, 646 + dy + r),
-                      fill=(46, 140, 110), outline=INK, width=sc(3))
-        for dx, dy in ((-14, -34), (12, -44), (2, -20)):
-            d.ellipse(box(px + dx - 5, 646 + dy - 5, px + dx + 5, 646 + dy + 5), fill=(255, 214, 110))
-
-    # ---- moths circling the light, with dotted trails ----
-    rgba = img.convert("RGBA")
-    for (mx, my, size, angle, wing, spot) in (
-        (78, 372, 30, 22, (244, 143, 177), (255, 226, 150)),
-        (524, 392, 27, -24, (140, 200, 230), (255, 180, 120)),
-        (492, 566, 21, -12, (196, 168, 240), (255, 226, 150)),
-    ):
-        for i in range(7):
-            tx = mx - (i + 1) * 13 * (1 if mx < 300 else -1)
-            ty = my + 26 + i * 9
-            d.ellipse(box(tx - 3, ty - 3, tx + 3, ty + 3), fill=(255, 240, 200, 190 - i * 22))
-        draw_moth(rgba, mx, my, size, angle, wing, spot)
-    img = rgba.convert("RGB")
-
-    return img.resize((W, H), Image.LANCZOS)
+SERIF = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 def main():
-    out_dir = "/output" if os.path.isdir("/output") or os.access("/", os.W_OK) else "output"
-    os.makedirs(out_dir, exist_ok=True)
-    dest = os.path.join(out_dir, "entry.png")
     try:
-        image = render()
-        image.save(dest, "PNG", optimize=True)
+        from PIL import Image, ImageDraw, ImageFilter, ImageFont
     except ImportError:
-        bundled = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shopfront.png")
-        shutil.copyfile(bundled, dest)
-    print(f"wrote {dest} ({os.path.getsize(dest)} bytes)")
-    return 0
+        # Fallback: ship the bundled render next to this script.
+        here = os.path.dirname(os.path.abspath(__file__))
+        src = os.path.join(here, "shopfront.png")
+        os.makedirs("/output", exist_ok=True)
+        shutil.copyfile(src, "/output/entry.png")
+        return
+
+    rng = random.Random(23)
+    img = Image.new("RGB", (W * S, H * S), (18, 30, 68))
+    d = ImageDraw.Draw(img, "RGBA")
+
+    def P(x, y):
+        return (x * S, y * S)
+
+    def B(x0, y0, x1, y1):
+        return [x0 * S, y0 * S, x1 * S, y1 * S]
+
+    def font(path, size):
+        return ImageFont.truetype(path, int(size * S))
+
+    def lerp(c1, c2, t):
+        return tuple(int(a + (b - a) * t) for a, b in zip(c1, c2))
+
+    def tracked_width(text, fnt, tracking):
+        total = 0
+        for ch in text:
+            total += d.textlength(ch, font=fnt) + tracking * S
+        return total - tracking * S
+
+    def fit_font(text, path, size, max_w, tracking=0):
+        while size > 8:
+            fnt = font(path, size)
+            if tracked_width(text, fnt, tracking) <= max_w * S:
+                return fnt
+            size -= 1
+        return font(path, size)
+
+    def centred_text(cx, cy, text, fnt, fill, tracking=0):
+        tw = tracked_width(text, fnt, tracking)
+        asc, desc = fnt.getmetrics()
+        x = cx * S - tw / 2
+        y = cy * S - (asc + desc) / 2
+        for ch in text:
+            d.text((x, y), ch, font=fnt, fill=fill)
+            x += d.textlength(ch, font=fnt) + tracking * S
+
+    # ---------- night sky ----------
+    top, bottom = (18, 30, 68), (31, 96, 104)
+    for row in range(H * S):
+        d.line([(0, row), (W * S, row)], fill=lerp(top, bottom, row / (H * S)))
+
+    for _ in range(110):
+        x, y = rng.uniform(4, W - 4), rng.uniform(4, 560)
+        r = rng.choice([1.0, 1.3, 1.7, 2.2])
+        a = rng.randint(110, 235)
+        d.ellipse(B(x - r, y - r, x + r, y + r), fill=(255, 246, 205, a))
+    for _ in range(14):  # a few sparkle stars
+        x, y = rng.uniform(10, W - 10), rng.uniform(10, 420)
+        r = rng.uniform(4, 7)
+        d.line([P(x - r, y), P(x + r, y)], fill=(255, 240, 190, 200), width=S)
+        d.line([P(x, y - r), P(x, y + r)], fill=(255, 240, 190, 200), width=S)
+
+    # crescent moon, top-right (mask subtraction keeps the gradient clean)
+    moon = Image.new("RGBA", (140 * S, 140 * S), (0, 0, 0, 0))
+    md = ImageDraw.Draw(moon)
+    md.ellipse(B(10, 10, 110, 110), fill=(255, 226, 150, 255))
+    md.ellipse(B(42, 2, 132, 92), fill=(0, 0, 0, 0))
+    # erase with alpha: redraw via mask
+    mask = Image.new("L", moon.size, 0)
+    mk = ImageDraw.Draw(mask)
+    mk.ellipse(B(10, 10, 110, 110), fill=255)
+    mk.ellipse(B(44, 0, 134, 90), fill=0)
+    gold = Image.new("RGBA", moon.size, (255, 226, 150, 255))
+    img.paste(gold, (int(468 * S), int(26 * S)), mask)
+    d = ImageDraw.Draw(img, "RGBA")
+
+    # warm amber glow behind the building
+    glow = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    gd.ellipse(B(30, 90, 570, 720), fill=(255, 170, 80, 120))
+    glow = glow.filter(ImageFilter.GaussianBlur(45 * S))
+    img.paste(Image.alpha_composite(img.convert("RGBA"), glow).convert("RGB"), (0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+
+    # ---------- strings of small lanterns ----------
+    def lantern_string(x0, y0, x1, y1, sag, count):
+        cols = [CORAL, GOLD, (84, 196, 188), (244, 140, 180), (150, 130, 230)]
+        pts = []
+        for i in range(61):
+            t = i / 60
+            x = x0 + (x1 - x0) * t
+            y = y0 + (y1 - y0) * t + sag * 4 * t * (1 - t)
+            pts.append(P(x, y))
+        d.line(pts, fill=(20, 18, 40, 220), width=2 * S)
+        for i in range(count):
+            t = (i + 0.5) / count
+            x = x0 + (x1 - x0) * t
+            y = y0 + (y1 - y0) * t + sag * 4 * t * (1 - t)
+            col = cols[i % len(cols)]
+            d.line([P(x, y), P(x, y + 7)], fill=(20, 18, 40, 220), width=2 * S)
+            d.ellipse(B(x - 10, y + 7, x + 10, y + 31), fill=col + (255,),
+                      outline=INK + (255,), width=2 * S)
+            d.line([P(x - 6, y + 10), P(x - 6, y + 28)], fill=(255, 255, 255, 90), width=S)
+            d.line([P(x + 6, y + 10), P(x + 6, y + 28)], fill=(0, 0, 0, 45), width=S)
+            d.rectangle(B(x - 4, y + 31, x + 4, y + 35), fill=GOLD + (255,))
+
+    lantern_string(-6, 6, 238, 96, 46, 6)
+    lantern_string(606, 6, 362, 96, 46, 6)
+
+    # ---------- pavement (behind the building's base) ----------
+    d.rectangle(B(0, 682, W, H), fill=(38, 32, 72))
+    d.rectangle(B(0, 682, W, 696), fill=(72, 62, 112))
+    pool = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    pd = ImageDraw.Draw(pool)
+    pd.ellipse(B(70, 668, 530, 782), fill=(255, 176, 92, 130))
+    pool = pool.filter(ImageFilter.GaussianBlur(22 * S))
+    img.paste(Image.alpha_composite(img.convert("RGBA"), pool).convert("RGB"), (0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    for row_y, off in ((716, 0), (748, 34), (780, 8)):
+        for cx in range(-20 + off, W + 40, 68):
+            d.arc(B(cx - 32, row_y - 13, cx + 32, row_y + 13), 8, 172,
+                  fill=(150, 138, 190, 120), width=2 * S)
+
+    # ---------- lantern body ----------
+    cx, cy, ra, rb, n = 300, 408, 212, 262, 2.8
+
+    def half_width(dy):
+        t = min(abs(dy) / rb, 1.0)
+        return ra * (1 - t ** n) ** (1 / n)
+
+    outline_pts = []
+    for i in range(181):
+        t = 2 * math.pi * i / 180
+        c, s = math.cos(t), math.sin(t)
+        x = cx + ra * math.copysign(abs(c) ** (2 / n), c)
+        y = cy + rb * math.copysign(abs(s) ** (2 / n), s)
+        outline_pts.append(P(x, y))
+
+    body = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    bd = ImageDraw.Draw(body)
+    for row in range(int((cy - rb) * S), int((cy + rb) * S)):
+        t = (row / S - (cy - rb)) / (2 * rb)
+        bd.line([(0, row), (W * S, row)],
+                fill=lerp((255, 214, 118), (246, 132, 74), t) + (255,))
+    bmask = Image.new("L", img.size, 0)
+    ImageDraw.Draw(bmask).polygon(outline_pts, fill=255)
+    img.paste(body, (0, 0), bmask)
+    d = ImageDraw.Draw(img, "RGBA")
+
+    # vertical ribs following the bulge
+    ribs = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    rd = ImageDraw.Draw(ribs)
+    for f in (-0.82, -0.62, -0.42, -0.21, 0.0, 0.21, 0.42, 0.62, 0.82):
+        pts = []
+        for i in range(61):
+            dy = -rb + 2 * rb * i / 60
+            pts.append(P(cx + f * half_width(dy), cy + dy))
+        rd.line(pts, fill=(196, 84, 40, 70), width=3 * S)
+    img.paste(Image.alpha_composite(img.convert("RGBA"), ribs).convert("RGB"), (0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.line(outline_pts + [outline_pts[0]], fill=INK, width=5 * S, joint="curve")
+
+    # caps and hanging ring
+    d.ellipse(B(278, 84, 322, 130), outline=CREAM, width=7 * S)
+    d.rounded_rectangle(B(232, 128, 368, 168), radius=12 * S, fill=TEAL,
+                        outline=INK, width=4 * S)
+    for gx in range(252, 360, 18):
+        d.line([P(gx, 136), P(gx, 160)], fill=GOLD, width=4 * S)
+    d.rounded_rectangle(B(240, 648, 360, 682), radius=10 * S, fill=TEAL,
+                        outline=INK, width=4 * S)
+    for gx in range(258, 352, 18):
+        d.line([P(gx, 656), P(gx, 674)], fill=GOLD, width=4 * S)
+
+    # ---------- sign ----------
+    d.rounded_rectangle(B(104, 196, 496, 318), radius=18 * S, fill=CREAM,
+                        outline=INK, width=5 * S)
+    d.rounded_rectangle(B(116, 208, 484, 306), radius=12 * S,
+                        outline=CORAL, width=3 * S)
+    f1 = fit_font("MOTH &", SERIF, 32, 340, tracking=6)
+    centred_text(300, 238, "MOTH &", f1, PLUM, tracking=6)
+    f2 = fit_font("MOONLIGHT", SERIF, 42, 348, tracking=2)
+    centred_text(300, 282, "MOONLIGHT", f2, INK, tracking=2)
+
+    ribbon = [P(150, 326), P(450, 326), P(450, 360), P(150, 360)]
+    d.polygon([P(132, 330), P(156, 330), P(156, 356), P(132, 356), P(142, 343)],
+              fill=PLUM, outline=INK)
+    d.polygon([P(468, 330), P(444, 330), P(444, 356), P(468, 356), P(458, 343)],
+              fill=PLUM, outline=INK)
+    d.rectangle(B(150, 324, 450, 362), fill=PURPLE, outline=INK, width=3 * S)
+    f3 = fit_font("LAMPS FOR NIGHT OWLS", SANS, 17, 284, tracking=2)
+    centred_text(300, 343, "LAMPS FOR NIGHT OWLS", f3, CREAM, tracking=2)
+
+    # ---------- owl on the sign ----------
+    ox, oy = 152, 168
+    d.polygon([P(ox - 22, oy - 26), P(ox - 8, oy - 40), P(ox - 2, oy - 22)], fill=PURPLE, outline=INK)
+    d.polygon([P(ox + 22, oy - 26), P(ox + 8, oy - 40), P(ox + 2, oy - 22)], fill=PURPLE, outline=INK)
+    d.ellipse(B(ox - 27, oy - 34, ox + 27, oy + 30), fill=PURPLE, outline=INK, width=3 * S)
+    d.ellipse(B(ox - 34, oy - 8, ox - 16, oy + 24), fill=PLUM, outline=INK, width=2 * S)
+    d.ellipse(B(ox + 16, oy - 8, ox + 34, oy + 24), fill=PLUM, outline=INK, width=2 * S)
+    d.ellipse(B(ox - 16, oy - 2, ox + 16, oy + 27), fill=CREAM)
+    for ex in (ox - 12, ox + 12):
+        d.ellipse(B(ex - 11, oy - 26, ex + 11, oy - 4), fill=(255, 255, 255), outline=INK, width=2 * S)
+        d.ellipse(B(ex - 5, oy - 20, ex + 5, oy - 10), fill=(20, 16, 30))
+        d.ellipse(B(ex - 2, oy - 19, ex + 2, oy - 15), fill=(255, 255, 255))
+    d.polygon([P(ox - 6, oy - 6), P(ox + 6, oy - 6), P(ox, oy + 3)],
+              fill=(246, 140, 50), outline=INK)
+    for fx in (ox - 12, ox + 12):
+        for toe in (-6, 0, 6):
+            d.line([P(fx, oy + 29), P(fx + toe, oy + 36)], fill=GOLD, width=3 * S)
+
+    # ---------- round windows with lamps ----------
+    def window(wx, kind):
+        wy, r = 466, 62
+        d.ellipse(B(wx - r, wy - r, wx + r, wy + r), fill=TEAL, outline=INK, width=5 * S)
+        d.ellipse(B(wx - r + 9, wy - r + 9, wx + r - 9, wy + r - 9),
+                  fill=(255, 226, 160), outline=INK, width=3 * S)
+        if kind == "table":
+            d.polygon([P(wx - 20, wy - 34), P(wx + 20, wy - 34),
+                       P(wx + 30, wy + 2), P(wx - 30, wy + 2)],
+                      fill=CORAL, outline=INK)
+            d.ellipse(B(wx - 30, wy - 4, wx + 30, wy + 8), fill=(255, 214, 140), outline=INK, width=2 * S)
+            d.line([P(wx, wy + 6), P(wx, wy + 34)], fill=INK, width=5 * S)
+            d.ellipse(B(wx - 20, wy + 32, wx + 20, wy + 44), fill=PLUM, outline=INK, width=2 * S)
+        else:
+            d.line([P(wx, wy - 52), P(wx, wy - 22)], fill=INK, width=3 * S)
+            d.polygon([P(wx - 8, wy - 24), P(wx + 8, wy - 24),
+                       P(wx + 32, wy + 12), P(wx - 32, wy + 12)],
+                      fill=TEAL_DARK, outline=INK)
+            d.ellipse(B(wx - 13, wy + 8, wx + 13, wy + 34), fill=(255, 240, 180),
+                      outline=(214, 140, 50), width=2 * S)
+            for ang in range(0, 360, 45):
+                a = math.radians(ang)
+                d.line([P(wx + 18 * math.cos(a), wy + 21 + 18 * math.sin(a)),
+                        P(wx + 25 * math.cos(a), wy + 21 + 25 * math.sin(a))],
+                       fill=GOLD, width=3 * S)
+        d.arc(B(wx - r + 16, wy - r + 16, wx + r - 16, wy + r - 16), 115, 205,
+              fill=(255, 255, 255, 210), width=5 * S)
+
+    window(176, "table")
+    window(424, "pendant")
+
+    # ---------- door ----------
+    dx0, dx1, dtop, dbot = 238, 362, 452, 676
+    door_pts = []
+    for i in range(41):  # arch
+        a = math.pi - math.pi * i / 40
+        door_pts.append(P(300 + 62 * math.cos(a), dtop + 62 - 62 * math.sin(a)))
+    door_pts += [P(dx1, dbot), P(dx0, dbot)]
+    d.polygon(door_pts, fill=TEAL, outline=INK)
+    d.line(door_pts + [door_pts[0]], fill=INK, width=5 * S, joint="curve")
+    for px in (263, 288, 312, 337):
+        top_y = dtop + 62 - math.sqrt(max(62 ** 2 - (px - 300) ** 2, 0)) + 4
+        d.line([P(px, top_y), P(px, dbot - 4)], fill=TEAL_DARK, width=3 * S)
+    # glowing 4-pane round window
+    d.ellipse(B(268, 466, 332, 530), fill=(255, 232, 170), outline=INK, width=4 * S)
+    d.line([P(300, 468), P(300, 528)], fill=INK, width=4 * S)
+    d.line([P(270, 498), P(330, 498)], fill=INK, width=4 * S)
+    d.arc(B(276, 474, 324, 522), 115, 205, fill=(255, 255, 255, 210), width=4 * S)
+    # number plaque
+    d.rounded_rectangle(B(248, 552, 352, 612), radius=10 * S, fill=CREAM,
+                        outline=INK, width=4 * S)
+    f4 = fit_font("No. 23", SERIF, 27, 88)
+    centred_text(300, 582, "No. 23", f4, INK)
+    d.ellipse(B(338, 624, 354, 640), fill=GOLD, outline=INK, width=3 * S)
+    d.ellipse(B(342, 628, 347, 633), fill=(255, 240, 200))
+    # doorstep
+    d.rounded_rectangle(B(226, 676, 374, 694), radius=6 * S, fill=(96, 84, 138),
+                        outline=INK, width=3 * S)
+
+    # scalloped canopy over the door, between the windows
+    canopy = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    cd = ImageDraw.Draw(canopy)
+    for i in range(7):
+        x0 = 224 + i * 22
+        cd.rectangle(B(x0, 414, x0 + 22, 446),
+                     fill=(CORAL if i % 2 == 0 else CREAM) + (255,))
+        cd.pieslice(B(x0, 432, x0 + 22, 460), 0, 180,
+                    fill=(CORAL if i % 2 == 0 else CREAM) + (255,))
+    cmask = Image.new("L", img.size, 0)
+    cmd = ImageDraw.Draw(cmask)
+    cmd.polygon([P(230, 414), P(370, 414), P(378, 448), P(222, 448)], fill=255)
+    for i in range(7):
+        x0 = 224 + i * 22
+        cmd.pieslice(B(x0, 432, x0 + 22, 460), 0, 180, fill=255)
+    img.paste(canopy, (0, 0), cmask)
+    d = ImageDraw.Draw(img, "RGBA")
+    d.line([P(230, 414), P(370, 414)], fill=INK, width=4 * S)
+    for i in range(7):
+        x0 = 224 + i * 22
+        d.arc(B(x0, 432, x0 + 22, 460), 0, 180, fill=INK, width=3 * S)
+
+    # ---------- potted plants ----------
+    def plant(px):
+        for bx, by, br in ((-26, 596, 30), (0, 578, 36), (26, 596, 30),
+                           (-14, 616, 26), (16, 616, 26)):
+            d.ellipse(B(px + bx - br, by - br, px + bx + br, by + br),
+                      fill=(52, 140, 92), outline=INK, width=3 * S)
+        for _ in range(12):
+            gx, gy = px + rng.uniform(-38, 38), rng.uniform(556, 626)
+            d.ellipse(B(gx - 3, gy - 3, gx + 3, gy + 3), fill=GOLD)
+        d.polygon([P(px - 34, 634), P(px + 34, 634), P(px + 26, 690), P(px - 26, 690)],
+                  fill=CORAL, outline=INK)
+        d.line([P(px - 34, 634), P(px + 34, 634), P(px + 26, 690), P(px - 26, 690), P(px - 34, 634)],
+               fill=INK, width=3 * S, joint="curve")
+        d.rectangle(B(px - 38, 622, px + 38, 640), fill=(214, 72, 64), outline=INK, width=3 * S)
+
+    plant(128)
+    plant(472)
+
+    # ---------- moths ----------
+    def moth(mx, my, size, wing, angle):
+        layer = Image.new("RGBA", (int(size * 4 * S), int(size * 3 * S)), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        cxx, cyy = layer.size[0] / 2, layer.size[1] / 2
+
+        def lp(x, y):
+            return (cxx + x * S, cyy + y * S)
+
+        def lb(x0, y0, x1, y1):
+            return [cxx + x0 * S, cyy + y0 * S, cxx + x1 * S, cyy + y1 * S]
+
+        for sgn in (-1, 1):
+            ld.ellipse(lb(min(0, sgn * size * 1.5), -size * 0.85,
+                          max(0, sgn * size * 1.5), size * 0.15),
+                       fill=wing + (255,), outline=INK + (255,), width=2 * S)
+            ld.ellipse(lb(min(0, sgn * size * 1.05), size * 0.05,
+                          max(0, sgn * size * 1.05), size * 0.85),
+                       fill=wing + (225,), outline=INK + (255,), width=2 * S)
+            ex = sgn * size * 0.95
+            ld.ellipse(lb(ex - size * 0.24, -size * 0.62, ex + size * 0.24, -size * 0.14),
+                       fill=CREAM + (255,), outline=INK + (255,), width=2 * S)
+            ld.ellipse(lb(ex - size * 0.1, -size * 0.48, ex + size * 0.1, -size * 0.28),
+                       fill=INK + (255,))
+        ld.ellipse(lb(-size * 0.22, -size * 0.7, size * 0.22, size * 0.85),
+                   fill=PLUM + (255,), outline=INK + (255,), width=2 * S)
+        ld.ellipse(lb(-size * 0.26, -size * 1.0, size * 0.26, -size * 0.5),
+                   fill=PLUM + (255,), outline=INK + (255,), width=2 * S)
+        for sgn in (-1, 1):
+            ld.line([lp(sgn * size * 0.1, -size * 0.95),
+                     lp(sgn * size * 0.55, -size * 1.35)],
+                    fill=CREAM + (255,), width=3 * S)
+            ex, ey = sgn * size * 0.55, -size * 1.35
+            ld.ellipse(lb(ex - 4, ey - 4, ex + 4, ey + 4), fill=GOLD + (255,))
+        rotated = layer.rotate(angle, resample=Image.BICUBIC, expand=True)
+        img.paste(rotated, (int(mx * S - rotated.size[0] / 2),
+                            int(my * S - rotated.size[1] / 2)), rotated)
+
+    def trail(points):
+        for i, (x, y) in enumerate(points):
+            r = 2.6 - i * 0.25
+            d.ellipse(B(x - r, y - r, x + r, y + r), fill=(255, 240, 200, 190))
+
+    trail([(54, 424), (64, 408), (76, 396)])
+    trail([(550, 442), (540, 426), (530, 414)])
+    trail([(540, 596), (530, 580), (520, 566)])
+    moth(84, 372, 30, (244, 140, 180), 14)
+    moth(518, 392, 27, (110, 170, 240), -12)
+    moth(504, 542, 21, (196, 168, 240), 10)
+    d = ImageDraw.Draw(img, "RGBA")
+
+    final = img.resize((W, H), Image.LANCZOS)
+    os.makedirs("/output", exist_ok=True)
+    final.save("/output/entry.png")
+    print("wrote /output/entry.png", final.size)
 
 
 if __name__ == "__main__":
